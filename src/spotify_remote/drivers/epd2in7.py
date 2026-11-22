@@ -24,7 +24,6 @@ EPD_HEIGHT = 264
 # GPIO pins (BCM)
 RST_PIN = 17
 DC_PIN = 25
-CS_PIN = 8
 BUSY_PIN = 24
 
 # SSD1680 commands
@@ -69,7 +68,6 @@ class EPD:
         GPIO.setwarnings(False)
         GPIO.setup(RST_PIN, GPIO.OUT)
         GPIO.setup(DC_PIN, GPIO.OUT)
-        GPIO.setup(CS_PIN, GPIO.OUT)
         GPIO.setup(BUSY_PIN, GPIO.IN)
 
     # ── Low-level SPI helpers ────────────────────────────────────────────────
@@ -81,20 +79,18 @@ class EPD:
 
     def _send_command(self, command: int):
         GPIO.output(DC_PIN, GPIO.LOW)
-        GPIO.output(CS_PIN, GPIO.LOW)
+        # SPI0 CE0 (GPIO8) handles chip select. Claiming it through GPIO as
+        # well conflicts with the Linux SPI driver, especially on rpi-lgpio.
         self._spi.writebytes([command])
-        GPIO.output(CS_PIN, GPIO.HIGH)
 
     def _send_data(self, data):
         GPIO.output(DC_PIN, GPIO.HIGH)
-        GPIO.output(CS_PIN, GPIO.LOW)
         if isinstance(data, int):
             self._spi.writebytes([data])
         else:
             # send in chunks to avoid SPI buffer limits
             for i in range(0, len(data), 4096):
                 self._spi.writebytes(data[i:i + 4096])
-        GPIO.output(CS_PIN, GPIO.HIGH)
 
     def _wait_busy(self):
         while GPIO.input(BUSY_PIN) == GPIO.HIGH:

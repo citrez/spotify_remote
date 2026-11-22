@@ -34,20 +34,26 @@ SPOTIFY_REDIRECT_URI=http://127.0.0.1:8888/callback
 MOCK_DISPLAY=false
 ```
 
-Install Raspberry Pi OS (64-bit recommended) on the Pi Zero 2 W, enable SPI, connect the display HAT, then install and run:
+Install Raspberry Pi OS (64-bit recommended) on the Pi Zero 2 W, enable SPI, connect the display HAT, then install the repository and all dependencies with the included installer:
 
 ```bash
 sudo apt update
-sudo apt install -y git python3 python3-venv python3-pip
+sudo apt install -y git
 git clone https://github.com/citrez/spotify_remote.git
 cd spotify_remote
-python3 -m venv .venv
-. .venv/bin/activate
-pip install -e '.[pi]'
+bash scripts/install_pi.sh
+
+# Check the display before configuring Spotify
+source .venv/bin/activate
+python scripts/check_display.py
+
+# Configure Spotify after the display check
 cp .env.example .env
 nano .env
 spotify-remote
 ```
+
+The installer uses Raspberry Pi OS packages for GPIO, SPI, and Pillow, then installs the Spotify application dependencies in `.venv`. If you already made a virtual environment without system packages, move it aside before rerunning the installer: `mv .venv .venv.backup`.
 
 At first run Spotipy prints an authorization URL. Open it on another device, authorize the app, then paste the complete redirect URL back into the terminal. Credentials are cached in `~/.spotify_remote_cache`.
 

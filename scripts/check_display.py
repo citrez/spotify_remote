@@ -6,7 +6,8 @@ Run this on the Pi before starting the main app to verify the display
 is wired correctly and the driver is working.
 
 Usage:
-    poetry run python scripts/check_display.py
+    source .venv/bin/activate
+    python scripts/check_display.py
 
 Expected outcome: display clears to white, then shows a test pattern
 with a border, "Hello Pi!" text, and a filled bar.
@@ -144,7 +145,7 @@ def main():
     print("\n=== Done ===\n")
     print("If all checks passed and the test pattern looks correct,")
     print("the display is ready. Run the main app with:")
-    print("  poetry run spotify-remote\n")
+    print("  spotify-remote\n")
 
 
 if __name__ == "__main__":
