@@ -8,7 +8,7 @@ from typing import Optional
 
 from spotipy.exceptions import SpotifyException
 
-from .buttons import BACK, DOWN, SELECT, UP, ButtonHandler
+from .buttons import NEXT, SELECT, ButtonHandler
 from .display import Display
 from .spotify_client import NoActiveDeviceError, PlaybackState, Playlist, SpotifyClient
 from .ui import ROWS_VISIBLE, Screen, render_loading, render_player, render_playlists
@@ -54,20 +54,18 @@ class App:
             if s.screen == Screen.LOADING:
                 return
             if s.screen == Screen.PLAYLISTS:
-                if action == UP and s.cursor > 0:
-                    s.cursor -= 1
-                    s.scroll_offset = min(s.scroll_offset, s.cursor)
-                    self._render()
-                elif action == DOWN and s.cursor < len(s.playlists) - 1:
-                    s.cursor += 1
-                    if s.cursor >= s.scroll_offset + ROWS_VISIBLE:
-                        s.scroll_offset += 1
+                if action == NEXT and s.playlists:
+                    s.cursor = (s.cursor + 1) % len(s.playlists)
+                    if s.cursor < s.scroll_offset:
+                        s.scroll_offset = s.cursor
+                    elif s.cursor >= s.scroll_offset + ROWS_VISIBLE:
+                        s.scroll_offset = s.cursor - ROWS_VISIBLE + 1
                     self._render()
                 elif action == SELECT and s.playlists:
                     s.selected_playlist = s.playlists[s.cursor]
                     self._start_playlist(s.selected_playlist)
             elif s.screen == Screen.PLAYER:
-                if action == BACK:
+                if action == NEXT:
                     self._cancel_refresh()
                     s.screen = Screen.PLAYLISTS
                     s.error = ""

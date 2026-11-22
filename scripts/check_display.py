@@ -124,7 +124,7 @@ def main():
         draw.text((6, 120), "Progress bar test", font=font_small, fill=0)
 
         # Button labels
-        draw.text((6, 145), "KEY1=UP  KEY2=DN  KEY3=SEL  KEY4=BCK", font=font_small, fill=0)
+        draw.text((6, 145), "K1=NEXT  K2=SELECT", font=font_small, fill=0)
 
         # Convert to bytes (1-bit, packed)
         return img.tobytes()

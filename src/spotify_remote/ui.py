@@ -86,7 +86,7 @@ def render_playlists(playlists: list[Playlist], cursor: int, offset: int) -> Ima
         draw.text((PADDING, 82), "Reconnect and restart app.", font=FONT_SMALL, fill=0)
     _scrollbar(draw, len(playlists), offset)
     draw.line((PADDING, H - 17, W - PADDING, H - 17), fill=0)
-    draw.text((PADDING, H - 14), "UP/DOWN browse   SELECT play", font=FONT_SMALL, fill=0)
+    draw.text((PADDING, H - 14), "K1 next   K2 select", font=FONT_SMALL, fill=0)
     return image
 
 
@@ -132,9 +132,9 @@ def render_player(playback: Optional[PlaybackState], playlist_name: str, error: 
                 draw.rectangle((left, bar_y, left + fill, bar_y + 4), fill=0)
     else:
         draw.text((PADDING, 70), "No active playback", font=FONT_BODY, fill=0)
-        draw.text((PADDING, 92), "SELECT to start or resume", font=FONT_SMALL, fill=0)
+        draw.text((PADDING, 92), "K2 to start or resume", font=FONT_SMALL, fill=0)
     draw.line((PADDING, H - 17, W - PADDING, H - 17), fill=0)
-    draw.text((PADDING, H - 14), "SELECT play/pause   BACK list", font=FONT_SMALL, fill=0)
+    draw.text((PADDING, H - 14), "K1 list   K2 play/pause", font=FONT_SMALL, fill=0)
     return image
 
 

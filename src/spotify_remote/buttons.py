@@ -14,16 +14,12 @@ from typing import Callable
 from . import config
 
 # Action constants
-UP = "UP"
-DOWN = "DOWN"
+NEXT = "NEXT"
 SELECT = "SELECT"
-BACK = "BACK"
 
 _PIN_TO_ACTION = {
-    config.BTN_UP: UP,
-    config.BTN_DOWN: DOWN,
+    config.BTN_NEXT: NEXT,
     config.BTN_SELECT: SELECT,
-    config.BTN_BACK: BACK,
 }
 
 _POLL_INTERVAL = 0.05   # seconds between reads

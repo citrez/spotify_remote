@@ -1,6 +1,6 @@
 # Spotify Focus Remote
 
-A small physical Spotify remote for a **Raspberry Pi Zero 2 W** with a Seengreat/Waveshare-compatible 2.7-inch, 176×264 e-ink display and four-button HAT. It finds playlists for deep focus, concentration, and focus music, then lets you start playback and pause or resume it from the desk. Audio plays on your phone, computer, or another Spotify device; the Pi is a remote.
+A small physical Spotify remote for a **Raspberry Pi Zero 2 W** with a Seengreat 2.7-inch, 176×264 e-ink HAT. It finds playlists for deep focus, concentration, and focus music, then lets you start playback and pause or resume it from the desk. Audio plays on your phone, computer, or another Spotify device; the Pi is a remote.
 
 ## Hardware
 
@@ -8,18 +8,16 @@ A small physical Spotify remote for a **Raspberry Pi Zero 2 W** with a Seengreat
 |---|---|
 | Board | Raspberry Pi Zero 2 W |
 | Display | Seengreat 2.7-inch e-ink, 176×264, SPI |
-| Controls | Four-button HAT, BCM GPIO 5/6/13/19 |
+| Controls | Seengreat HAT's two onboard buttons: K1 on BCM GPIO 27 and K2 on BCM GPIO 22 |
 
 ## Use
 
-On startup the device searches Spotify for “deep focus”, “focus music”, and “concentration” playlists and shows up to eight results. Use UP/DOWN to browse and SELECT to start the highlighted playlist. On the player screen, SELECT toggles play/pause and BACK returns to the list. The player refreshes its status every eight seconds.
+On startup the device searches Spotify for “deep focus”, “focus music”, and “concentration” playlists and shows up to eight results. Press K1 to move to the next playlist (it wraps to the top), then K2 to start it. On the player screen, K2 toggles play/pause and K1 returns to the playlist list. The player refreshes its status every eight seconds.
 
 | Button | GPIO (BCM) | Playlist list | Player |
 |---|---:|---|---|
-| KEY1 | 5 | Up | — |
-| KEY2 | 6 | Down | — |
-| KEY3 | 13 | Start playlist | Play/pause |
-| KEY4 | 19 | — | Return to playlists |
+| K1 | 27 | Next playlist | Return to playlist list |
+| K2 | 22 | Start playlist | Play/pause |
 
 Start Spotify on a phone, computer, or speaker at least once so it appears as an available playback device. Spotify account and API availability can affect playlist search and playback.
 
