@@ -1,11 +1,4 @@
-"""
-Spotify Remote — main entry point.
-
-State machine:
-  LOADING → SHOWS → LOADING → EPISODES → PLAYER
-                 ↑                    ↑
-                BACK                 BACK
-"""
+"""Focus-first Spotify remote for Raspberry Pi Zero 2 W."""
 
 import signal
 import threading
@@ -13,24 +6,25 @@ import time
 from dataclasses import dataclass, field
 from typing import Optional
 
+from spotipy.exceptions import SpotifyException
+
 from .buttons import BACK, DOWN, SELECT, UP, ButtonHandler
 from .display import Display
-from spotipy.exceptions import SpotifyException
-from .spotify_client import Episode, NoActiveDeviceError, PlaybackState, Show, SpotifyClient
-from .ui import Screen, render_episodes, render_loading, render_player, render_shows, render_splash
+from .spotify_client import NoActiveDeviceError, PlaybackState, Playlist, SpotifyClient
+from .ui import ROWS_VISIBLE, Screen, render_loading, render_player, render_playlists
 
-PLAYER_REFRESH_INTERVAL = 10  # seconds
+REFRESH_SECONDS = 8
 
 
 @dataclass
 class AppState:
     screen: Screen = Screen.LOADING
-    shows: list[Show] = field(default_factory=list)
-    episodes: list[Episode] = field(default_factory=list)
-    selected_show_index: int = 0
+    playlists: list[Playlist] = field(default_factory=list)
     cursor: int = 0
     scroll_offset: int = 0
+    selected_playlist: Optional[Playlist] = None
     playback: Optional[PlaybackState] = None
+    error: str = ""
 
 
 class App:
@@ -38,220 +32,154 @@ class App:
         self._state = AppState()
         self._display = Display()
         self._spotify = SpotifyClient()
-        self._lock = threading.Lock()
+        self._lock = threading.RLock()
         self._running = True
         self._player_timer: Optional[threading.Timer] = None
 
-    # ── Rendering ─────────────────────────────────────────────────────────────
-
     def _render(self):
-        s = self._state
-        if s.screen == Screen.SPLASH:
-            img = render_splash()
-        elif s.screen == Screen.LOADING:
-            img = render_loading()
-        elif s.screen == Screen.SHOWS:
-            img = render_shows(s.shows, s.cursor, s.scroll_offset)
-        elif s.screen == Screen.EPISODES:
-            show_name = s.shows[s.selected_show_index].name if s.shows else ""
-            img = render_episodes(show_name, s.episodes, s.cursor, s.scroll_offset)
-        elif s.screen == Screen.PLAYER:
-            img = render_player(s.playback)
+        state = self._state
+        if state.screen == Screen.LOADING:
+            image = render_loading(state.error or "Finding focus playlists…")
+        elif state.screen == Screen.PLAYLISTS:
+            image = render_playlists(state.playlists, state.cursor, state.scroll_offset)
         else:
-            return
-        self._display.render(img)
-
-    # ── Button actions ────────────────────────────────────────────────────────
+            image = render_player(state.playback,
+                                  state.selected_playlist.name if state.selected_playlist else "Focus session",
+                                  state.error)
+        self._display.render(image)
 
     def on_action(self, action: str):
         with self._lock:
             s = self._state
-
             if s.screen == Screen.LOADING:
-                return  # ignore input while loading
-
-            if s.screen == Screen.SHOWS:
-                self._handle_list_action(action, len(s.shows), self._select_show)
-
-            elif s.screen == Screen.EPISODES:
-                if action == BACK:
-                    self._go_to_shows()
-                else:
-                    self._handle_list_action(action, len(s.episodes), self._select_episode)
-
+                return
+            if s.screen == Screen.PLAYLISTS:
+                if action == UP and s.cursor > 0:
+                    s.cursor -= 1
+                    s.scroll_offset = min(s.scroll_offset, s.cursor)
+                    self._render()
+                elif action == DOWN and s.cursor < len(s.playlists) - 1:
+                    s.cursor += 1
+                    if s.cursor >= s.scroll_offset + ROWS_VISIBLE:
+                        s.scroll_offset += 1
+                    self._render()
+                elif action == SELECT and s.playlists:
+                    s.selected_playlist = s.playlists[s.cursor]
+                    self._start_playlist(s.selected_playlist)
             elif s.screen == Screen.PLAYER:
                 if action == BACK:
-                    self._cancel_player_refresh()
-                    self._go_to_shows()
+                    self._cancel_refresh()
+                    s.screen = Screen.PLAYLISTS
+                    s.error = ""
+                    self._render()
                 elif action == SELECT:
-                    self._toggle_playback()
+                    self._toggle()
 
-    def _handle_list_action(self, action: str, total: int, on_select):
-        s = self._state
-        visible = 5  # applies to both show and episode lists (approximate)
-
-        if action == UP:
-            if s.cursor > 0:
-                s.cursor -= 1
-                if s.cursor < s.scroll_offset:
-                    s.scroll_offset -= 1
-                self._render()
-
-        elif action == DOWN:
-            if s.cursor < total - 1:
-                s.cursor += 1
-                if s.cursor >= s.scroll_offset + visible:
-                    s.scroll_offset += 1
-                self._render()
-
-        elif action == SELECT:
-            on_select(s.cursor)
-
-    # ── Screen transitions ────────────────────────────────────────────────────
-
-    def _go_to_shows(self):
-        s = self._state
-        s.screen = Screen.SHOWS
-        s.cursor = s.selected_show_index
-        s.scroll_offset = max(0, s.cursor - 2)
+    def _start_playlist(self, playlist: Playlist):
+        self._state.screen = Screen.LOADING
+        self._state.error = "Starting playlist…"
         self._render()
 
-    def _select_show(self, index: int):
-        s = self._state
-        s.selected_show_index = index
-        s.screen = Screen.LOADING
-        self._render()
-
-        def fetch():
-            episodes = self._spotify.get_show_episodes(s.shows[index].id)
-            with self._lock:
-                s.episodes = episodes
-                s.cursor = 0
-                s.scroll_offset = 0
-                s.screen = Screen.EPISODES
-                self._render()
-
-        threading.Thread(target=fetch, daemon=True).start()
-
-    def _select_episode(self, index: int):
-        s = self._state
-        episode = s.episodes[index]
-        s.screen = Screen.LOADING
-        self._render()
-
-        def play():
+        def start():
             try:
-                show_id = s.shows[s.selected_show_index].id
-                self._spotify.play_episode(episode.id, show_id)
+                self._spotify.play_playlist(playlist)
+                time.sleep(1)
+                playback = self._spotify.get_playback_state()
+                error = "" if playback else "Playback has not started yet"
             except NoActiveDeviceError:
-                with self._lock:
-                    s.screen = Screen.EPISODES
-                    self._display.render(render_loading("Open Spotify on\nyour phone first"))
-                return
-            except SpotifyException as e:
-                msg = str(e).split("\n")[0][:60]
-                with self._lock:
-                    s.screen = Screen.EPISODES
-                    self._display.render(render_loading(f"Spotify error:\n{msg}"))
-                return
-            except Exception as e:
-                with self._lock:
-                    s.screen = Screen.EPISODES
-                    self._display.render(render_loading(f"Error:\n{type(e).__name__}\n{str(e)[:40]}"))
-                return
-            self._wait_for_playback()
+                playback, error = None, "Open Spotify on a device"
+            except SpotifyException as exc:
+                playback, error = None, str(exc).split("\n", 1)[0][:30]
+            except Exception as exc:
+                playback, error = None, type(exc).__name__
+            with self._lock:
+                self._state.playback = playback
+                self._state.error = error
+                self._state.screen = Screen.PLAYER
+                self._render()
+            self._schedule_refresh()
 
-        threading.Thread(target=play, daemon=True).start()
+        threading.Thread(target=start, daemon=True).start()
 
-    # ── Player refresh ────────────────────────────────────────────────────────
-
-    def _toggle_playback(self):
-        """Toggle play/pause in a background thread to avoid holding the lock during network calls."""
-        self._cancel_player_refresh()
+    def _toggle(self):
+        self._cancel_refresh()
+        self._state.error = ""
+        self._render()
 
         def toggle():
             try:
                 self._spotify.toggle_playback()
-            except Exception as e:
-                print(f"[player] toggle failed: {e}")
-            time.sleep(1)
-            self._refresh_player()
+                time.sleep(0.7)
+                playback = self._spotify.get_playback_state()
+                error = "" if playback else "No active playback"
+            except NoActiveDeviceError:
+                playback, error = None, "Open Spotify on a device"
+            except Exception as exc:
+                playback, error = self._state.playback, type(exc).__name__
+            with self._lock:
+                if self._state.screen != Screen.PLAYER:
+                    return
+                self._state.playback = playback
+                self._state.error = error
+                self._render()
+            self._schedule_refresh()
 
         threading.Thread(target=toggle, daemon=True).start()
 
-    def _wait_for_playback(self, retries: int = 8, interval: float = 2.0):
-        """Poll until Spotify reports active playback, then show the player."""
-        for attempt in range(retries):
-            time.sleep(interval)
+    def _refresh(self):
+        try:
             playback = self._spotify.get_playback_state()
-            print(f"[player] attempt {attempt + 1}: {playback}")
-            if playback:
-                with self._lock:
-                    self._state.playback = playback
-                    self._state.screen = Screen.PLAYER
-                    self._render()
-                self._schedule_player_refresh()
-                return
-        # Timed out — show player anyway (will display no active playback)
-        self._refresh_player()
-
-    def _refresh_player(self):
-        playback = self._spotify.get_playback_state()
+            error = "" if playback else ""
+        except Exception as exc:
+            playback, error = None, type(exc).__name__
         with self._lock:
+            if self._state.screen != Screen.PLAYER:
+                return
             self._state.playback = playback
-            self._state.screen = Screen.PLAYER
+            self._state.error = error
             self._render()
-        self._schedule_player_refresh()
+        self._schedule_refresh()
 
-    def _schedule_player_refresh(self):
-        self._cancel_player_refresh()
-        if self._running:
-            self._player_timer = threading.Timer(
-                PLAYER_REFRESH_INTERVAL, self._refresh_player
-            )
+    def _schedule_refresh(self):
+        self._cancel_refresh()
+        if self._running and self._state.screen == Screen.PLAYER:
+            self._player_timer = threading.Timer(REFRESH_SECONDS, self._refresh)
             self._player_timer.daemon = True
             self._player_timer.start()
 
-    def _cancel_player_refresh(self):
+    def _cancel_refresh(self):
         if self._player_timer:
             self._player_timer.cancel()
             self._player_timer = None
 
-    # ── Startup ───────────────────────────────────────────────────────────────
-
-    def _show_splash(self, duration: float = 3.0):
-        self._state.screen = Screen.SPLASH
-        self._render()
-        time.sleep(duration)
-
-    def _load_shows(self):
-        self._state.screen = Screen.LOADING
-        self._render()
-        shows = self._spotify.get_saved_shows()
-        with self._lock:
-            self._state.shows = shows
-            self._state.screen = Screen.SHOWS
-            self._render()
-
-    # ── Run ───────────────────────────────────────────────────────────────────
-
     def run(self):
         buttons = ButtonHandler(on_action=self.on_action)
 
-        def shutdown(sig, frame):
+        def shutdown(_sig, _frame):
             self._running = False
 
         signal.signal(signal.SIGINT, shutdown)
         signal.signal(signal.SIGTERM, shutdown)
+        self._render()
 
+        def load():
+            try:
+                playlists = self._spotify.get_focus_playlists()
+                error = "" if playlists else "No focus playlists found"
+            except Exception as exc:
+                playlists, error = [], type(exc).__name__
+            with self._lock:
+                self._state.playlists = playlists
+                self._state.error = error
+                self._state.screen = Screen.PLAYLISTS
+                self._render()
+
+        threading.Thread(target=load, daemon=True).start()
         try:
-            self._show_splash()
-            self._load_shows()
-            # Main thread just keeps the process alive; all work is event-driven
             while self._running:
                 time.sleep(0.5)
         finally:
-            self._cancel_player_refresh()
+            self._cancel_refresh()
             self._display.sleep()
             buttons.cleanup()
 

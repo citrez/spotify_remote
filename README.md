@@ -1,179 +1,65 @@
-# Spotify Remote
+# Spotify Focus Remote
 
-A minimal Spotify remote control for **Raspberry Pi Zero WH** + **Seengreat 2.7" e-ink display**. Browse your saved podcasts, pick an episode, and control playback — all from a physical device with four buttons.
-
-Playback happens on your phone, speaker, or any active Spotify device. The Pi just acts as the remote.
-
----
+A small physical Spotify remote for a **Raspberry Pi Zero 2 W** with a Seengreat/Waveshare-compatible 2.7-inch, 176×264 e-ink display and four-button HAT. It finds playlists for deep focus, concentration, and focus music, then lets you start playback and pause or resume it from the desk. Audio plays on your phone, computer, or another Spotify device; the Pi is a remote.
 
 ## Hardware
 
-| Component | Detail |
+| Part | Detail |
 |---|---|
-| Board | Raspberry Pi Zero WH |
-| Display | Seengreat 2.7" e-ink, 264×176px (Waveshare-compatible SPI) |
-| Buttons | 4 tactile buttons built into the HAT |
+| Board | Raspberry Pi Zero 2 W |
+| Display | Seengreat 2.7-inch e-ink, 176×264, SPI |
+| Controls | Four-button HAT, BCM GPIO 5/6/13/19 |
 
----
+## Use
 
-## Screens
+On startup the device searches Spotify for “deep focus”, “focus music”, and “concentration” playlists and shows up to eight results. Use UP/DOWN to browse and SELECT to start the highlighted playlist. On the player screen, SELECT toggles play/pause and BACK returns to the list. The player refreshes its status every eight seconds.
 
-### Splash
+| Button | GPIO (BCM) | Playlist list | Player |
+|---|---:|---|---|
+| KEY1 | 5 | Up | — |
+| KEY2 | 6 | Down | — |
+| KEY3 | 13 | Start playlist | Play/pause |
+| KEY4 | 19 | — | Return to playlists |
 
-Displays the application logo on startup for 3 seconds, then automatically transitions to the Shows screen.
-
-### Shows
-
-Browse your saved Spotify podcasts (up to 50, audiobooks excluded). Shows up to 8 rows at a time with a scrollbar when the list is longer. The selected row is marked with a ▸ cursor.
-
-```
-    Podcasts
-─────────────────────────
-  Hardcore History
-▸ The Daily                ← selected
-  Huberman Lab
-  Lex Fridman Podcast
-  Radiolab
-```
-
-### Episodes
-
-Lists the 20 most recent episodes for the selected podcast. Shows up to 6 rows at a time. Each row displays the episode name plus the release date and duration.
-
-```
-    Hardcore History
-─────────────────────────
-  Ep 67 - Supernova in…
-  Mar 15  ·  6h 04m
-
-▸ Ep 66 - Celtic Holocaust   ← selected
-  Jan 02  ·  5h 41m
-
-  Ep 65 - The Destroyer…
-  Nov 20  ·  3h 58m
-```
-
-### Now Playing
-
-Shows the currently playing episode with progress. Auto-refreshes every 10 seconds. If no device is active, displays a message prompting you to start playback on a Spotify device.
-
-```
-Hardcore History
-─────────────────────────
-Ep 67 - Supernova in
-the East
-
-
-
-1h 12m / 6h 04m
-━━━━━━━━░░░░░░░░░░░░░░
-```
-
-### Loading
-
-A transient screen with centered text (e.g. "Loading…") shown while fetching data from the Spotify API.
-
----
-
-## Button Mapping
-
-| Button | GPIO (BCM) | Shows / Episodes | Now Playing |
-|---|---|---|---|
-| KEY1 | 5 | Move cursor up | — |
-| KEY2 | 6 | Move cursor down | — |
-| KEY3 | 13 | Select / confirm | Play / Pause |
-| KEY4 | 19 | Back | Back to shows |
-
----
-
-## Navigation
-
-```
-[SHOWS] --SELECT--> [EPISODES] --SELECT--> [NOW PLAYING]
-           <--BACK--                <--BACK--
-```
-
----
+Start Spotify on a phone, computer, or speaker at least once so it appears as an available playback device. Spotify account and API availability can affect playlist search and playback.
 
 ## Setup
 
-### 1. Spotify credentials
+Create an app in the [Spotify Developer Dashboard](https://developer.spotify.com/dashboard). Add `http://127.0.0.1:8888/callback` as a redirect URI. Copy `.env.example` to `.env` and add the app credentials:
 
-Create an app at the [Spotify Developer Dashboard](https://developer.spotify.com/dashboard) and note your Client ID and Secret. Set the redirect URI to `http://127.0.0.1:8888/callback`.
-
-Copy `.env.example` to `.env` and fill in your values:
-
-```
+```dotenv
 SPOTIFY_CLIENT_ID=your_client_id_here
 SPOTIFY_CLIENT_SECRET=your_client_secret_here
 SPOTIFY_REDIRECT_URI=http://127.0.0.1:8888/callback
 MOCK_DISPLAY=false
 ```
 
-### 2. Install on the Pi
+Install Raspberry Pi OS (64-bit recommended) on the Pi Zero 2 W, enable SPI, connect the display HAT, then install and run:
 
 ```bash
-sudo apt update && sudo apt install -y python3-pip git pipx
-pipx install poetry
-pipx ensurepath && source ~/.bashrc
-
+sudo apt update
+sudo apt install -y git python3 python3-venv python3-pip
 git clone https://github.com/citrez/spotify_remote.git
 cd spotify_remote
-
-poetry install --extras pi
+python3 -m venv .venv
+. .venv/bin/activate
+pip install -e '.[pi]'
 cp .env.example .env
 nano .env
-
-poetry run spotify-remote
+spotify-remote
 ```
 
-### 3. First run — Spotify auth
+At first run Spotipy prints an authorization URL. Open it on another device, authorize the app, then paste the complete redirect URL back into the terminal. Credentials are cached in `~/.spotify_remote_cache`.
 
-The app prints an auth URL. Open it on your phone or laptop, authorize, then paste the redirect URL back into the terminal. The token is cached at `~/.spotify_remote_cache` and reused automatically from then on.
+## Development without the HAT
 
----
-
-## Updating
-
-The run loop script (`scripts/run_loop.sh`) automatically checks for remote updates every 30 seconds. When a new commit is detected on `main`, it pulls the latest code and restarts the app — no manual intervention needed.
-
-To update manually instead:
+Use `MOCK_DISPLAY=true` to save the current screen to `preview.png` without opening GPIO/SPI hardware. Install the base package, then run:
 
 ```bash
-cd ~/spotify_remote
-git pull
-poetry install --extras pi   # only if dependencies changed
-poetry run spotify-remote
+python -m venv .venv
+. .venv/bin/activate
+pip install -e .
+MOCK_DISPLAY=true spotify-remote
 ```
 
----
-
-## Run on boot (systemd)
-
-```bash
-sudo cp spotify-remote.service /etc/systemd/system/
-sudo systemctl enable spotify-remote
-sudo systemctl start spotify-remote
-```
-
----
-
-## Development on Mac
-
-Set `MOCK_DISPLAY=true` to render screens to `preview.png` instead of the real display — no GPIO or SPI hardware needed:
-
-```bash
-MOCK_DISPLAY=true poetry run spotify-remote
-```
-
----
-
-## Dependencies
-
-| Package | Purpose |
-|---|---|
-| `spotipy` | Spotify Web API |
-| `Pillow` | Image rendering for e-ink |
-| `python-dotenv` | `.env` loading |
-| `RPi.GPIO` *(Pi only)* | Button GPIO polling |
-| `spidev` *(Pi only)* | SPI display driver |
+The current view is overwritten at `preview.png` as the app updates. GPIO buttons are disabled in mock mode.

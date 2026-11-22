@@ -6,7 +6,7 @@ authors = [
     {name = "Ezra Citron",email = "ezracitron@gmail.com"}
 ]
 readme = "README.md"
-requires-python = ">=3.13"
+requires-python = ">=3.10"
 dependencies = [
     "spotipy>=2.24.0",
     "Pillow>=11.0.0",
@@ -15,7 +15,7 @@ dependencies = [
 
 [project.optional-dependencies]
 pi = [
-    "RPi.GPIO>=0.7.1",
+    "rpi-lgpio>=0.6",
     "spidev>=3.6",
 ]
 

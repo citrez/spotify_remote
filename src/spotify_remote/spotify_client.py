@@ -1,46 +1,37 @@
-"""Spotify API wrapper for podcast browsing and playback control."""
+"""Spotify API wrapper for focus playlists and playback control."""
 
 from dataclasses import dataclass
 from typing import Optional
+
 import spotipy
 from spotipy.oauth2 import SpotifyOAuth
 
 from . import config
 
-SCOPES = [
-    "user-library-read",
-    "user-read-playback-state",
-    "user-modify-playback-state",
-    "user-read-currently-playing",
-]
+SCOPES = ["playlist-read-private", "user-read-playback-state", "user-modify-playback-state"]
 
 
 class NoActiveDeviceError(Exception):
-    """Raised when no Spotify device is currently open."""
+    """Raised when Spotify has no available playback device."""
 
 
 @dataclass
-class Show:
+class Playlist:
     id: str
     name: str
-    publisher: str
-    total_episodes: int
+    owner: str
 
-
-@dataclass
-class Episode:
-    id: str
-    name: str
-    duration_ms: int
-    release_date: str
-    resume_point_ms: int  # 0 if not started
+    @property
+    def uri(self) -> str:
+        return f"spotify:playlist:{self.id}"
 
 
 @dataclass
 class PlaybackState:
     is_playing: bool
-    episode_name: str
-    show_name: str
+    track_name: str
+    artist_name: str
+    playlist_name: str
     progress_ms: int
     duration_ms: int
 
@@ -57,104 +48,67 @@ class SpotifyClient:
         )
         self._sp = spotipy.Spotify(auth_manager=auth)
 
-    def get_saved_shows(self, limit: int = 50) -> list[Show]:
-        """Return the user's saved podcast shows, excluding audiobooks."""
-        audiobook_ids = {
-            ab["id"]
-            for ab in self._sp._get("me/audiobooks", limit=50).get("items", [])
-        }
-        results = self._sp.current_user_saved_shows(limit=limit)
-        shows = []
-        for item in results["items"]:
-            s = item["show"]
-            if s["id"] in audiobook_ids:
-                continue
-            shows.append(Show(
-                id=s["id"],
-                name=s["name"],
-                publisher=s["publisher"],
-                total_episodes=s["total_episodes"],
-            ))
-        return shows[:4]
+    def get_focus_playlists(self, limit: int = 8) -> list[Playlist]:
+        """Search Spotify for popular playlists suited to focused work."""
+        found: dict[str, Playlist] = {}
+        # Search separately so results include both ambient and lyric-free options.
+        for query in ("deep focus", "focus music", "concentration"):
+            result = self._sp.search(q=query, type="playlist", limit=10)
+            for item in result.get("playlists", {}).get("items", []) or []:
+                if not item or not item.get("id"):
+                    continue
+                name = item.get("name", "Focus playlist")
+                owner = (item.get("owner") or {}).get("display_name", "Spotify")
+                found.setdefault(item["id"], Playlist(item["id"], name, owner))
+                if len(found) >= limit:
+                    self._known_playlists = list(found.values())
+                    return self._known_playlists
+        self._known_playlists = list(found.values())
+        return self._known_playlists
 
-    def get_show_episodes(self, show_id: str, limit: int = 20) -> list[Episode]:
-        """Return the most recent episodes for a show."""
-        results = self._sp.show_episodes(show_id, limit=limit)
-        episodes = []
-        for ep in results["items"]:
-            if ep is None:
-                continue
-            resume = ep.get("resume_point", {})
-            episodes.append(Episode(
-                id=ep["id"],
-                name=ep["name"],
-                duration_ms=ep["duration_ms"],
-                release_date=ep["release_date"],
-                resume_point_ms=resume.get("resume_position_ms", 0),
-            ))
-        return episodes
-
-    def play_episode(self, episode_id: str, show_id: str) -> None:
-        """Start playing an episode via its show context.
-
-        Using context_uri + episode offset avoids a Spotify iOS crash that
-        occurs when sending episode URIs directly via start_playback uris=[].
-        """
+    def play_playlist(self, playlist: Playlist) -> None:
         devices = self._sp.devices().get("devices", [])
-        print(f"[spotify] devices: {[(d['name'], d['type'], d['is_active']) for d in devices]}")
-
         if not devices:
             raise NoActiveDeviceError()
-
-        active = next((d for d in devices if d["is_active"]), None)
-        kwargs = dict(
-            context_uri=f"spotify:show:{show_id}",
-            offset={"uri": f"spotify:episode:{episode_id}"},
-        )
-
-        if active:
-            print(f"[spotify] playing on active device: {active['name']}")
-            self._sp.start_playback(**kwargs)
-        else:
-            print(f"[spotify] waking inactive device: {devices[0]['name']}")
-            self._sp.start_playback(device_id=devices[0]["id"], **kwargs)
+        active = next((device for device in devices if device.get("is_active")), None)
+        kwargs = {"context_uri": playlist.uri}
+        if not active:
+            kwargs["device_id"] = devices[0]["id"]
+        self._sp.start_playback(**kwargs)
 
     def toggle_playback(self) -> None:
-        state = self._sp.current_playback(additional_types=["episode"])
-        if state and state["is_playing"]:
+        state = self._sp.current_playback()
+        if state and state.get("is_playing"):
             self._sp.pause_playback()
+            return
+        devices = self._sp.devices().get("devices", [])
+        if not devices:
+            raise NoActiveDeviceError()
+        active = next((device for device in devices if device.get("is_active")), None)
+        if active:
+            self._sp.start_playback()
         else:
-            devices = self._sp.devices().get("devices", [])
-            if not devices:
-                raise NoActiveDeviceError()
-            active = next((d for d in devices if d["is_active"]), None)
-            if active:
-                self._sp.start_playback()
-            else:
-                self._sp.start_playback(device_id=devices[0]["id"])
-
-    def next_track(self) -> None:
-        self._sp.next_track()
-
-    def previous_track(self) -> None:
-        self._sp.previous_track()
+            self._sp.start_playback(device_id=devices[0]["id"])
 
     def get_playback_state(self) -> Optional[PlaybackState]:
-        state = self._sp.current_playback(additional_types=["episode"])
+        state = self._sp.current_playback()
         if not state or not state.get("item"):
             return None
         item = state["item"]
+        context = state.get("context") or {}
+        context_uri = context.get("uri", "")
+        playlist_name = "Focus session"
+        if context_uri.startswith("spotify:playlist:"):
+            playlist_id = context_uri.rsplit(":", 1)[-1]
+            for playlist in getattr(self, "_known_playlists", []):
+                if playlist.id == playlist_id:
+                    playlist_name = playlist.name
+                    break
         return PlaybackState(
-            is_playing=state["is_playing"],
-            episode_name=item.get("name", ""),
-            show_name=item.get("show", {}).get("name", ""),
-            progress_ms=state.get("progress_ms", 0),
-            duration_ms=item.get("duration_ms", 0),
+            is_playing=bool(state.get("is_playing")),
+            track_name=item.get("name", ""),
+            artist_name=", ".join(a.get("name", "") for a in item.get("artists", [])),
+            playlist_name=playlist_name,
+            progress_ms=state.get("progress_ms") or 0,
+            duration_ms=item.get("duration_ms") or 0,
         )
-
-    def format_duration(self, ms: int) -> str:
-        minutes = ms // 60000
-        seconds = (ms % 60000) // 1000
-        if minutes >= 60:
-            return f"{minutes // 60}h {minutes % 60}m"
-        return f"{minutes}m {seconds:02d}s"

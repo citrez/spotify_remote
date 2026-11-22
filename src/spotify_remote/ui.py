@@ -1,264 +1,151 @@
-"""
-PIL-based renderer for all screens.
+"""PIL renderer for the 176×264 Seengreat/Waveshare e-ink display."""
 
-Every render_* function takes the current app state and returns a PIL Image
-(176×264, mode "1" — 1-bit black/white) ready to be pushed to the display.
-"""
-
-import textwrap
-from dataclasses import dataclass
 from enum import Enum, auto
-from pathlib import Path
 from typing import Optional
 
 from PIL import Image, ImageDraw, ImageFont
 
 from . import config
-from .spotify_client import Episode, PlaybackState, Show
+from .spotify_client import PlaybackState, Playlist
 
-# ── Layout constants ──────────────────────────────────────────────────────────
-
-W = config.DISPLAY_WIDTH   # 176
-H = config.DISPLAY_HEIGHT  # 264
-
-TITLE_H = 28        # height of the top title area (text + separator)
-ROW_H = 28          # height of a show row
-EP_ROW_H = 38       # height of an episode row (name + subtitle)
+W, H = config.DISPLAY_WIDTH, config.DISPLAY_HEIGHT
+PADDING = 8
+TITLE_H = 30
+ROW_H = 34
 ROWS_VISIBLE = (H - TITLE_H) // ROW_H
-EP_ROWS_VISIBLE = (H - TITLE_H) // EP_ROW_H
-
-PADDING = 6
 
 
-# ── Font loader ───────────────────────────────────────────────────────────────
-
-def _font(size: int, bold: bool = False) -> ImageFont.FreeTypeFont:
-    candidates = [
+def _font(size: int, bold: bool = False):
+    paths = [
         f"/usr/share/fonts/truetype/dejavu/DejaVuSans{'-Bold' if bold else ''}.ttf",
         f"/usr/share/fonts/truetype/liberation/LiberationSans{'-Bold' if bold else ''}.ttf",
     ]
-    for path in candidates:
+    for path in paths:
         try:
             return ImageFont.truetype(path, size)
         except OSError:
-            continue
+            pass
     return ImageFont.load_default()
 
 
-FONT_TITLE = _font(18, bold=True)
+FONT_TITLE = _font(16, True)
 FONT_BODY = _font(12)
+FONT_BOLD = _font(12, True)
 FONT_SMALL = _font(10)
 
-CURSOR_SIZE = 6       # side length of the triangle cursor
-CURSOR_INDENT = CURSOR_SIZE + 6  # space reserved for cursor + gap
+
+def _canvas():
+    image = Image.new("1", (W, H), 1)
+    return image, ImageDraw.Draw(image)
 
 
-# ── Helpers ───────────────────────────────────────────────────────────────────
-
-def _new_canvas() -> tuple[Image.Image, ImageDraw.ImageDraw]:
-    img = Image.new("1", (W, H), 1)   # white
-    return img, ImageDraw.Draw(img)
-
-
-def _draw_cursor(draw: ImageDraw.ImageDraw, x: int, y_center: int):
-    """Draw a small filled right-pointing triangle at (x, y_center)."""
-    s = CURSOR_SIZE
-    draw.polygon([
-        (x, y_center - s // 2),
-        (x + s, y_center),
-        (x, y_center + s // 2),
-    ], fill=0)
-
-
-def _title_bar(draw: ImageDraw.ImageDraw, text: str):
-    """Draw title text centered with a thin separator line underneath."""
-    bbox = draw.textbbox((0, 0), text, font=FONT_TITLE)
-    text_w = bbox[2] - bbox[0]
-    text_h = bbox[3] - bbox[1]
-    draw.text(((W - text_w) // 2, (TITLE_H - text_h) // 2 - 2), text, font=FONT_TITLE, fill=0)
-    draw.line([(PADDING, TITLE_H - 1), (W - PADDING, TITLE_H - 1)], fill=0)
-
-
-def _truncate(text: str, font: ImageFont.FreeTypeFont, max_width: int) -> str:
-    """Truncate text with ellipsis to fit max_width pixels."""
-    if font.getlength(text) <= max_width:
-        return text
-    while text and font.getlength(text + "…") > max_width:
+def _truncate(draw, text: str, font, width: int) -> str:
+    while text and draw.textbbox((0, 0), text, font=font)[2] > width:
         text = text[:-1]
-    return text + "…"
+    return text if len(text) == len(text) else text.rstrip() + "…"
 
 
-def _format_duration(ms: int) -> str:
-    minutes = ms // 60000
-    if minutes >= 60:
-        return f"{minutes // 60}h {minutes % 60:02d}m"
-    return f"{minutes}m"
+def _title(draw, title: str, subtitle: str = ""):
+    draw.text((PADDING, 4), title, font=FONT_TITLE, fill=0)
+    if subtitle:
+        draw.text((W - PADDING - draw.textbbox((0, 0), subtitle, font=FONT_SMALL)[2], 10),
+                  subtitle, font=FONT_SMALL, fill=0)
+    draw.line((PADDING, TITLE_H - 1, W - PADDING, TITLE_H - 1), fill=0)
 
 
-def _format_date(date_str: str) -> str:
-    """'2024-03-15' → 'Mar 15'"""
-    try:
-        from datetime import datetime
-        dt = datetime.strptime(date_str, "%Y-%m-%d")
-        return dt.strftime("%b %-d")
-    except Exception:
-        return date_str
+def _scrollbar(draw, total: int, offset: int):
+    if total <= ROWS_VISIBLE:
+        return
+    top, bottom = TITLE_H + 2, H - 3
+    height = bottom - top
+    thumb = max(9, height * ROWS_VISIBLE // total)
+    y = top + (height - thumb) * offset // max(1, total - ROWS_VISIBLE)
+    draw.rectangle((W - 4, y, W - 2, y + thumb), fill=0)
 
 
-# ── Screen renderers ──────────────────────────────────────────────────────────
+def render_playlists(playlists: list[Playlist], cursor: int, offset: int) -> Image.Image:
+    image, draw = _canvas()
+    _title(draw, "Focus playlists", "Spotify")
+    visible = playlists[offset:offset + ROWS_VISIBLE]
+    for row, playlist in enumerate(visible):
+        index = offset + row
+        y = TITLE_H + row * ROW_H
+        if index == cursor:
+            draw.polygon(((PADDING, y + 12), (PADDING + 6, y + 16), (PADDING, y + 20)), fill=0)
+        label = playlist.name
+        while label and draw.textbbox((0, 0), label, font=FONT_BOLD if index == cursor else FONT_BODY)[2] > W - 28:
+            label = label[:-1]
+        if label != playlist.name:
+            label = label.rstrip() + "…"
+        draw.text((PADDING + 12, y + 3), label, font=FONT_BOLD if index == cursor else FONT_BODY, fill=0)
+        owner = playlist.owner or "Spotify"
+        draw.text((PADDING + 12, y + 19), owner[:25], font=FONT_SMALL, fill=0)
+    if not playlists:
+        draw.text((PADDING, 48), "No playlists found.", font=FONT_BODY, fill=0)
+        draw.text((PADDING, 68), "Check your connection", font=FONT_SMALL, fill=0)
+        draw.text((PADDING, 82), "Reconnect and restart app.", font=FONT_SMALL, fill=0)
+    _scrollbar(draw, len(playlists), offset)
+    draw.line((PADDING, H - 17, W - PADDING, H - 17), fill=0)
+    draw.text((PADDING, H - 14), "UP/DOWN browse   SELECT play", font=FONT_SMALL, fill=0)
+    return image
 
-_SPLASH_PATH = Path(__file__).parent / "assets" / "splash_converted.png"
 
-
-def render_splash() -> Image.Image:
-    """Load the pre-converted 1-bit splash image, or fall back to a blank screen."""
-    if _SPLASH_PATH.exists():
-        return Image.open(_SPLASH_PATH).convert("1")
-    img = Image.new("1", (W, H), 1)
-    return img
+def render_player(playback: Optional[PlaybackState], playlist_name: str, error: str = "") -> Image.Image:
+    image, draw = _canvas()
+    playing = playback.is_playing if playback else False
+    _title(draw, "NOW PLAYING", "▶" if playing else "Ⅱ")
+    if error:
+        draw.text((PADDING, 55), "Spotify unavailable", font=FONT_BOLD, fill=0)
+        draw.text((PADDING, 76), error[:25], font=FONT_SMALL, fill=0)
+    elif playback:
+        draw.text((PADDING, 48), "Playing" if playing else "Paused", font=FONT_BOLD, fill=0)
+        draw.text((PADDING, 72), playlist_name[:24], font=FONT_SMALL, fill=0)
+        name = playback.track_name
+        y = 103
+        while name:
+            piece = name
+            while piece and draw.textbbox((0, 0), piece, font=FONT_BODY)[2] > W - 2 * PADDING:
+                piece = piece[:-1]
+            if not piece:
+                break
+            remainder = name[len(piece):].lstrip()
+            if remainder:
+                split = piece.rfind(" ")
+                if split > 0:
+                    remainder = piece[split + 1:] + " " + remainder
+                    piece = piece[:split]
+            draw.text((PADDING, y), piece.rstrip(), font=FONT_BODY, fill=0)
+            y += 17
+            name = remainder
+            if y > 171:
+                break
+        if playback.artist_name:
+            draw.text((PADDING, min(y + 2, 185)), playback.artist_name[:25], font=FONT_SMALL, fill=0)
+        elapsed = playback.progress_ms // 60000
+        total = playback.duration_ms // 60000
+        draw.text((PADDING, H - 48), f"{elapsed // 60}:{elapsed % 60:02d} / {total // 60}:{total % 60:02d}", font=FONT_SMALL, fill=0)
+        left, right, bar_y = PADDING, W - PADDING, H - 30
+        draw.rectangle((left, bar_y, right, bar_y + 4), outline=0)
+        if playback.duration_ms:
+            fill = int((right - left) * min(1, playback.progress_ms / playback.duration_ms))
+            if fill:
+                draw.rectangle((left, bar_y, left + fill, bar_y + 4), fill=0)
+    else:
+        draw.text((PADDING, 70), "No active playback", font=FONT_BODY, fill=0)
+        draw.text((PADDING, 92), "SELECT to start or resume", font=FONT_SMALL, fill=0)
+    draw.line((PADDING, H - 17, W - PADDING, H - 17), fill=0)
+    draw.text((PADDING, H - 14), "SELECT play/pause   BACK list", font=FONT_SMALL, fill=0)
+    return image
 
 
 def render_loading(message: str = "Loading…") -> Image.Image:
-    img, draw = _new_canvas()
+    image, draw = _canvas()
     bbox = draw.textbbox((0, 0), message, font=FONT_BODY)
-    tw = bbox[2] - bbox[0]
-    th = bbox[3] - bbox[1]
-    draw.text(((W - tw) // 2, (H - th) // 2), message, font=FONT_BODY, fill=0)
-    return img
+    draw.text(((W - bbox[2]) // 2, (H - (bbox[3] - bbox[1])) // 2), message, font=FONT_BODY, fill=0)
+    return image
 
-
-def render_shows(
-    shows: list[Show],
-    cursor: int,
-    scroll_offset: int,
-) -> Image.Image:
-    img, draw = _new_canvas()
-    _title_bar(draw, "Podcasts")
-
-    text_x = PADDING + CURSOR_INDENT
-    max_text_w = W - text_x - PADDING - 6
-
-    visible = shows[scroll_offset: scroll_offset + ROWS_VISIBLE]
-    for i, show in enumerate(visible):
-        y = TITLE_H + i * ROW_H
-        is_selected = (scroll_offset + i) == cursor
-        text_y = y + (ROW_H - 14) // 2
-
-        if is_selected:
-            _draw_cursor(draw, PADDING, text_y + 7)
-
-        label = _truncate(show.name, FONT_BODY, max_text_w)
-        draw.text((text_x, text_y), label, font=FONT_BODY, fill=0)
-
-    if len(shows) > ROWS_VISIBLE:
-        _draw_scrollbar(draw, len(shows), scroll_offset, ROWS_VISIBLE)
-
-    return img
-
-
-def render_episodes(
-    show_name: str,
-    episodes: list[Episode],
-    cursor: int,
-    scroll_offset: int,
-) -> Image.Image:
-    img, draw = _new_canvas()
-    _title_bar(draw, _truncate(show_name, FONT_TITLE, W - PADDING * 2))
-
-    text_x = PADDING + CURSOR_INDENT
-    max_text_w = W - text_x - PADDING - 6
-
-    visible = episodes[scroll_offset: scroll_offset + EP_ROWS_VISIBLE]
-    for i, ep in enumerate(visible):
-        y = TITLE_H + i * EP_ROW_H
-        is_selected = (scroll_offset + i) == cursor
-
-        if is_selected:
-            _draw_cursor(draw, PADDING, y + 10)
-
-        name = _truncate(ep.name, FONT_BODY, max_text_w)
-        draw.text((text_x, y + 3), name, font=FONT_BODY, fill=0)
-
-        subtitle = f"{_format_date(ep.release_date)}  ·  {_format_duration(ep.duration_ms)}"
-        draw.text((text_x, y + 18), subtitle, font=FONT_SMALL, fill=0)
-
-    if len(episodes) > EP_ROWS_VISIBLE:
-        _draw_scrollbar(draw, len(episodes), scroll_offset, EP_ROWS_VISIBLE)
-
-    return img
-
-
-def render_player(playback: Optional[PlaybackState]) -> Image.Image:
-    img, draw = _new_canvas()
-
-    if playback is None:
-        draw.text((PADDING, H // 2 - 16), "No active playback.", font=FONT_BODY, fill=0)
-        draw.text((PADDING, H // 2), "Start playing on a Spotify", font=FONT_SMALL, fill=0)
-        draw.text((PADDING, H // 2 + 14), "device, then press SELECT.", font=FONT_SMALL, fill=0)
-        return img
-
-    # Show name as header with separator
-    show = _truncate(playback.show_name, FONT_TITLE, W - PADDING * 2)
-    draw.text((PADDING, 8), show, font=FONT_TITLE, fill=0)
-    draw.line([(PADDING, 30), (W - PADDING, 30)], fill=0)
-
-    # Episode name (may wrap to 2 lines)
-    ep_max_w = W - PADDING * 2
-    ep_text = playback.episode_name
-    if FONT_BODY.getlength(ep_text) > ep_max_w:
-        chars_per_line = int(ep_max_w / (FONT_BODY.getlength(ep_text) / len(ep_text)))
-        lines = textwrap.wrap(ep_text, chars_per_line)[:2]
-        lines[-1] = _truncate(lines[-1], FONT_BODY, ep_max_w)
-    else:
-        lines = [ep_text]
-
-    y = 40
-    for line in lines:
-        draw.text((PADDING, y), line, font=FONT_SMALL, fill=0)
-        y += 14
-
-    # Progress — time text and thin bar at bottom
-    bar_left = PADDING
-    bar_right = W - PADDING
-    bar_y = H - 24
-
-    elapsed = _format_duration(playback.progress_ms)
-    total = _format_duration(playback.duration_ms)
-    draw.text((PADDING, bar_y - 16), f"{elapsed} / {total}", font=FONT_SMALL, fill=0)
-
-    # Thin 4px progress bar (outline for track, solid fill for progress)
-    draw.rectangle([bar_left, bar_y, bar_right, bar_y + 4], outline=0)
-    if playback.duration_ms > 0:
-        fill_w = int((bar_right - bar_left) * playback.progress_ms / playback.duration_ms)
-        if fill_w > 0:
-            draw.rectangle([bar_left, bar_y, bar_left + fill_w, bar_y + 4], fill=0)
-
-    return img
-
-
-# ── Scrollbar ─────────────────────────────────────────────────────────────────
-
-def _draw_scrollbar(
-    draw: ImageDraw.ImageDraw,
-    total: int,
-    offset: int,
-    visible: int,
-):
-    sb_x = W - 4
-    sb_top = TITLE_H + 2
-    sb_bot = H - 2
-    sb_h = sb_bot - sb_top
-
-    thumb_h = max(8, sb_h * visible // total)
-    thumb_top = sb_top + (sb_h - thumb_h) * offset // max(1, total - visible)
-    draw.rectangle([sb_x, thumb_top, sb_x + 2, thumb_top + thumb_h], fill=0)
-
-
-# ── Screen enum (used by main) ────────────────────────────────────────────────
 
 class Screen(Enum):
-    SPLASH = auto()
     LOADING = auto()
-    SHOWS = auto()
-    EPISODES = auto()
+    PLAYLISTS = auto()
     PLAYER = auto()
