@@ -8,7 +8,7 @@ from typing import Optional
 
 from spotipy.exceptions import SpotifyException
 
-from .buttons import NEXT, SELECT, ButtonHandler
+from .buttons import NEXT, SELECT, TRACK_NEXT, TRACK_PREVIOUS, ButtonHandler
 from .display import Display
 from .spotify_client import NoActiveDeviceError, PlaybackState, Playlist, SpotifyClient
 from .ui import ROWS_VISIBLE, Screen, render_loading, render_player, render_playlists
@@ -72,6 +72,36 @@ class App:
                     self._render()
                 elif action == SELECT:
                     self._toggle()
+                elif action == TRACK_PREVIOUS:
+                    self._skip_track(forward=False)
+                elif action == TRACK_NEXT:
+                    self._skip_track(forward=True)
+
+    def _skip_track(self, *, forward: bool):
+        self._cancel_refresh()
+        self._state.error = ""
+        self._render()
+
+        def skip():
+            try:
+                if forward:
+                    self._spotify.next_track()
+                else:
+                    self._spotify.previous_track()
+                time.sleep(0.7)
+                playback = self._spotify.get_playback_state()
+                error = "" if playback else "No active playback"
+            except Exception as exc:
+                playback, error = self._state.playback, type(exc).__name__
+            with self._lock:
+                if self._state.screen != Screen.PLAYER:
+                    return
+                self._state.playback = playback
+                self._state.error = error
+                self._render()
+            self._schedule_refresh()
+
+        threading.Thread(target=skip, daemon=True).start()
 
     def _start_playlist(self, playlist: Playlist):
         self._state.screen = Screen.LOADING

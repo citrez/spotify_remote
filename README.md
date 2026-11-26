@@ -8,7 +8,7 @@ A small physical Spotify remote for a **Raspberry Pi Zero 2 W** with a Seengreat
 |---|---|
 | Board | Raspberry Pi Zero 2 W |
 | Display | Seengreat 2.7-inch e-ink, 176×264, SPI |
-| Controls | Seengreat HAT's two onboard buttons: K1 on BCM GPIO 27 and K2 on BCM GPIO 22 |
+| Controls | Seengreat HAT buttons K1/K2 plus two external playback buttons |
 
 ## Use
 
@@ -18,6 +18,17 @@ On startup the device searches Spotify for “deep focus”, “focus music”, 
 |---|---:|---|---|
 | K1 | 27 | Next playlist | Return to playlist list |
 | K2 | 22 | Start playlist | Play/pause |
+| External Previous | 16 | — | Previous track |
+| External Next | 20 | — | Next track |
+
+### Wiring external playback buttons
+
+With the Pi powered off, wire each normally-open momentary button between its GPIO and ground:
+
+- Previous: BCM GPIO 16 (physical pin 36) to GND (for example, physical pin 39).
+- Next: BCM GPIO 20 (physical pin 38) to the same GND.
+
+The app enables internal pull-ups, so no extra resistors are needed. Do not connect the buttons to 3.3V or 5V. Use a stacking header or GPIO breakout if the display HAT covers the Pi's pins.
 
 Start Spotify on a phone, computer, or speaker at least once so it appears as an available playback device. Spotify account and API availability can affect playlist search and playback.
 

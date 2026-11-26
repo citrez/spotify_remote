@@ -16,10 +16,14 @@ from . import config
 # Action constants
 NEXT = "NEXT"
 SELECT = "SELECT"
+TRACK_PREVIOUS = "TRACK_PREVIOUS"
+TRACK_NEXT = "TRACK_NEXT"
 
 _PIN_TO_ACTION = {
     config.BTN_NEXT: NEXT,
     config.BTN_SELECT: SELECT,
+    config.BTN_TRACK_PREVIOUS: TRACK_PREVIOUS,
+    config.BTN_TRACK_NEXT: TRACK_NEXT,
 }
 
 _POLL_INTERVAL = 0.05   # seconds between reads
