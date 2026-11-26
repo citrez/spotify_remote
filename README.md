@@ -18,17 +18,17 @@ On startup the device searches Spotify for “deep focus”, “focus music”, 
 |---|---:|---|---|
 | K1 | 27 | Next playlist | Return to playlist list |
 | K2 | 22 | Start playlist | Play/pause |
-| External Previous | 16 | — | Previous track |
-| External Next | 20 | — | Next track |
+| External Previous / Up | 16 | Move selection up | Previous track |
+| External Next / Down | 20 | Move selection down | Next track |
 
-### Wiring external playback buttons
+### Wiring external buttons
 
 With the Pi powered off, wire each normally-open momentary button between its GPIO and ground:
 
 - Previous: BCM GPIO 16 (physical pin 36) to GND (for example, physical pin 39).
 - Next: BCM GPIO 20 (physical pin 38) to the same GND.
 
-The app enables internal pull-ups, so no extra resistors are needed. Do not connect the buttons to 3.3V or 5V. Use a stacking header or GPIO breakout if the display HAT covers the Pi's pins.
+In the playlist list, the external buttons move the selection up and down. On the player screen, they skip to the previous or next track. The app enables internal pull-ups, so no extra resistors are needed. Do not connect the buttons to 3.3V or 5V. Use a stacking header or GPIO breakout if the display HAT covers the Pi's pins.
 
 Start Spotify on a phone, computer, or speaker at least once so it appears as an available playback device. Spotify account and API availability can affect playlist search and playback.
 

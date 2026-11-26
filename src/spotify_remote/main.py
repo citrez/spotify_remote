@@ -61,6 +61,14 @@ class App:
                     elif s.cursor >= s.scroll_offset + ROWS_VISIBLE:
                         s.scroll_offset = s.cursor - ROWS_VISIBLE + 1
                     self._render()
+                elif action in (TRACK_PREVIOUS, TRACK_NEXT) and s.playlists:
+                    direction = -1 if action == TRACK_PREVIOUS else 1
+                    s.cursor = max(0, min(len(s.playlists) - 1, s.cursor + direction))
+                    if s.cursor < s.scroll_offset:
+                        s.scroll_offset = s.cursor
+                    elif s.cursor >= s.scroll_offset + ROWS_VISIBLE:
+                        s.scroll_offset = s.cursor - ROWS_VISIBLE + 1
+                    self._render()
                 elif action == SELECT and s.playlists:
                     s.selected_playlist = s.playlists[s.cursor]
                     self._start_playlist(s.selected_playlist)
