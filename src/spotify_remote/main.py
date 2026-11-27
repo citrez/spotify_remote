@@ -8,7 +8,7 @@ from typing import Optional
 
 from spotipy.exceptions import SpotifyException
 
-from .buttons import NEXT, SELECT, TRACK_NEXT, TRACK_PREVIOUS, ButtonHandler
+from .buttons import BACK, DOWN, SELECT, UP, ButtonHandler
 from .display import Display
 from .spotify_client import NoActiveDeviceError, PlaybackState, Playlist, SpotifyClient
 from .ui import ROWS_VISIBLE, Screen, render_loading, render_player, render_playlists
@@ -54,35 +54,30 @@ class App:
             if s.screen == Screen.LOADING:
                 return
             if s.screen == Screen.PLAYLISTS:
-                if action == NEXT and s.playlists:
-                    s.cursor = (s.cursor + 1) % len(s.playlists)
+                if action == UP and s.playlists and s.cursor > 0:
+                    s.cursor -= 1
                     if s.cursor < s.scroll_offset:
                         s.scroll_offset = s.cursor
-                    elif s.cursor >= s.scroll_offset + ROWS_VISIBLE:
-                        s.scroll_offset = s.cursor - ROWS_VISIBLE + 1
                     self._render()
-                elif action in (TRACK_PREVIOUS, TRACK_NEXT) and s.playlists:
-                    direction = -1 if action == TRACK_PREVIOUS else 1
-                    s.cursor = max(0, min(len(s.playlists) - 1, s.cursor + direction))
-                    if s.cursor < s.scroll_offset:
-                        s.scroll_offset = s.cursor
-                    elif s.cursor >= s.scroll_offset + ROWS_VISIBLE:
+                elif action == DOWN and s.playlists and s.cursor < len(s.playlists) - 1:
+                    s.cursor += 1
+                    if s.cursor >= s.scroll_offset + ROWS_VISIBLE:
                         s.scroll_offset = s.cursor - ROWS_VISIBLE + 1
                     self._render()
                 elif action == SELECT and s.playlists:
                     s.selected_playlist = s.playlists[s.cursor]
                     self._start_playlist(s.selected_playlist)
             elif s.screen == Screen.PLAYER:
-                if action == NEXT:
+                if action == BACK:
                     self._cancel_refresh()
                     s.screen = Screen.PLAYLISTS
                     s.error = ""
                     self._render()
                 elif action == SELECT:
                     self._toggle()
-                elif action == TRACK_PREVIOUS:
+                elif action == UP:
                     self._skip_track(forward=False)
-                elif action == TRACK_NEXT:
+                elif action == DOWN:
                     self._skip_track(forward=True)
 
     def _skip_track(self, *, forward: bool):

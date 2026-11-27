@@ -14,13 +14,11 @@ CACHE_PATH = Path(os.getenv("SPOTIFY_CACHE_PATH", str(Path.home() / ".spotify_re
 DISPLAY_WIDTH = 176
 DISPLAY_HEIGHT = 264
 
-# GPIO pin numbers (BCM) for the Seengreat 2.7" HAT's two onboard buttons
-BTN_NEXT = 27  # K1
-BTN_SELECT = 22  # K2
-
-# External playback buttons
-BTN_TRACK_PREVIOUS = 16
-BTN_TRACK_NEXT = 20
+# External momentary buttons (GPIO numbers use BCM numbering)
+BTN_UP = 5
+BTN_DOWN = 6
+BTN_SELECT = 16
+BTN_BACK = 20
 
 # Display mock mode: set to True when developing off the Pi
 MOCK_DISPLAY = os.getenv("MOCK_DISPLAY", "false").lower() == "true"

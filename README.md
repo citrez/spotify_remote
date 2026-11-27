@@ -8,27 +8,29 @@ A small physical Spotify remote for a **Raspberry Pi Zero 2 W** with a Seengreat
 |---|---|
 | Board | Raspberry Pi Zero 2 W |
 | Display | Seengreat 2.7-inch e-ink, 176×264, SPI |
-| Controls | Seengreat HAT buttons K1/K2 plus two external playback buttons |
+| Controls | Four external momentary buttons |
 
 ## Use
 
-On startup the device searches Spotify for “deep focus”, “focus music”, and “concentration” playlists and shows up to eight results. Press K1 to move to the next playlist (it wraps to the top), then K2 to start it. On the player screen, K2 toggles play/pause and K1 returns to the playlist list. The player refreshes its status every eight seconds.
+On startup the device searches Spotify for “deep focus”, “focus music”, and “concentration” playlists and shows up to eight results. Use Up/Down to browse and Select to start the highlighted playlist. On the player screen, Up/Down skip tracks, Select toggles play/pause, and Back returns to the playlist list. The player refreshes its status every eight seconds.
 
-| Button | GPIO (BCM) | Playlist list | Player |
-|---|---:|---|---|
-| K1 | 27 | Next playlist | Return to playlist list |
-| K2 | 22 | Start playlist | Play/pause |
-| External Previous / Up | 16 | Move selection up | Previous track |
-| External Next / Down | 20 | Move selection down | Next track |
+| Button | GPIO (BCM) | Physical pin | Playlist list | Player |
+|---|---:|---:|---|---|
+| Up | 5 | 29 | Move selection up | Previous track |
+| Down | 6 | 31 | Move selection down | Next track |
+| Select | 16 | 36 | Start playlist | Play/pause |
+| Back | 20 | 38 | — | Return to playlist list |
 
-### Wiring external buttons
+### Wiring the buttons
 
-With the Pi powered off, wire each normally-open momentary button between its GPIO and ground:
+Use four normally-open momentary push buttons. With the Pi powered off, wire each button between its GPIO and a shared ground:
 
-- Previous: BCM GPIO 16 (physical pin 36) to GND (for example, physical pin 39).
-- Next: BCM GPIO 20 (physical pin 38) to the same GND.
+- Up: GPIO 5 (physical pin 29) to GND.
+- Down: GPIO 6 (physical pin 31) to GND.
+- Select: GPIO 16 (physical pin 36) to GND.
+- Back: GPIO 20 (physical pin 38) to GND.
 
-In the playlist list, the external buttons move the selection up and down. On the player screen, they skip to the previous or next track. The app enables internal pull-ups, so no extra resistors are needed. Do not connect the buttons to 3.3V or 5V. Use a stacking header or GPIO breakout if the display HAT covers the Pi's pins.
+For example, connect all four buttons' ground sides to physical pin 39. The app enables internal pull-ups, so no extra resistors are needed. Do not connect button GPIOs to 3.3V or 5V. Use a stacking header or GPIO breakout if the display HAT covers the Pi's pins.
 
 Start Spotify on a phone, computer, or speaker at least once so it appears as an available playback device. Spotify account and API availability can affect playlist search and playback.
 

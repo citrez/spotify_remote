@@ -14,16 +14,16 @@ from typing import Callable
 from . import config
 
 # Action constants
-NEXT = "NEXT"
+UP = "UP"
+DOWN = "DOWN"
 SELECT = "SELECT"
-TRACK_PREVIOUS = "TRACK_PREVIOUS"
-TRACK_NEXT = "TRACK_NEXT"
+BACK = "BACK"
 
 _PIN_TO_ACTION = {
-    config.BTN_NEXT: NEXT,
+    config.BTN_UP: UP,
+    config.BTN_DOWN: DOWN,
     config.BTN_SELECT: SELECT,
-    config.BTN_TRACK_PREVIOUS: TRACK_PREVIOUS,
-    config.BTN_TRACK_NEXT: TRACK_NEXT,
+    config.BTN_BACK: BACK,
 }
 
 _POLL_INTERVAL = 0.05   # seconds between reads
