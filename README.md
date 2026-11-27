@@ -8,7 +8,7 @@ A small physical Spotify remote for a **Raspberry Pi Zero 2 W** with a Seengreat
 |---|---|
 | Board | Raspberry Pi Zero 2 W |
 | Display | Seengreat 2.7-inch e-ink, 176×264, SPI |
-| Controls | Seengreat HAT buttons K1/K2 plus two external playback buttons |
+| Controls | Seengreat HAT buttons K1/K2 plus a KY-040-style rotary encoder |
 
 ## Use
 
@@ -18,17 +18,21 @@ On startup the device searches Spotify for “deep focus”, “focus music”, 
 |---|---:|---|---|
 | K1 | 27 | Next playlist | Return to playlist list |
 | K2 | 22 | Start playlist | Play/pause |
-| External Previous / Up | 16 | Move selection up | Previous track |
-| External Next / Down | 20 | Move selection down | Next track |
+| Encoder turn left / up | 16 (CLK), 20 (DT) | Move selection up | Previous track |
+| Encoder turn right / down | 16 (CLK), 20 (DT) | Move selection down | Next track |
+| Encoder press | 21 (SW) | Select playlist | Play/pause |
 
-### Wiring external buttons
+### Wiring the rotary encoder
 
-With the Pi powered off, wire each normally-open momentary button between its GPIO and ground:
+With the Pi powered off, connect the encoder pins to the Pi:
 
-- Previous: BCM GPIO 16 (physical pin 36) to GND (for example, physical pin 39).
-- Next: BCM GPIO 20 (physical pin 38) to the same GND.
+- CLK → BCM GPIO 16 (physical pin 36)
+- DT → BCM GPIO 20 (physical pin 38)
+- SW → BCM GPIO 21 (physical pin 40)
+- GND → Pi GND (for example, physical pin 39)
+- `+` / VCC → Pi 3.3V (physical pin 1), **not 5V**
 
-In the playlist list, the external buttons move the selection up and down. On the player screen, they skip to the previous or next track. The app enables internal pull-ups, so no extra resistors are needed. Do not connect the buttons to 3.3V or 5V. Use a stacking header or GPIO breakout if the display HAT covers the Pi's pins.
+In the playlist list, turning the encoder moves the selection and pressing it starts the highlighted playlist. On the player screen, turning skips tracks and pressing toggles play/pause. If the turn direction is reversed, swap CLK and DT. Use a stacking header or GPIO breakout if the display HAT covers the Pi's pins.
 
 Start Spotify on a phone, computer, or speaker at least once so it appears as an available playback device. Spotify account and API availability can affect playlist search and playback.
 

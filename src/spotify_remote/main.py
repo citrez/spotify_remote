@@ -8,7 +8,7 @@ from typing import Optional
 
 from spotipy.exceptions import SpotifyException
 
-from .buttons import NEXT, SELECT, TRACK_NEXT, TRACK_PREVIOUS, ButtonHandler
+from .buttons import DOWN, NEXT, SELECT, UP, ButtonHandler
 from .display import Display
 from .spotify_client import NoActiveDeviceError, PlaybackState, Playlist, SpotifyClient
 from .ui import ROWS_VISIBLE, Screen, render_loading, render_player, render_playlists
@@ -61,8 +61,8 @@ class App:
                     elif s.cursor >= s.scroll_offset + ROWS_VISIBLE:
                         s.scroll_offset = s.cursor - ROWS_VISIBLE + 1
                     self._render()
-                elif action in (TRACK_PREVIOUS, TRACK_NEXT) and s.playlists:
-                    direction = -1 if action == TRACK_PREVIOUS else 1
+                elif action in (UP, DOWN) and s.playlists:
+                    direction = -1 if action == UP else 1
                     s.cursor = max(0, min(len(s.playlists) - 1, s.cursor + direction))
                     if s.cursor < s.scroll_offset:
                         s.scroll_offset = s.cursor
@@ -80,9 +80,9 @@ class App:
                     self._render()
                 elif action == SELECT:
                     self._toggle()
-                elif action == TRACK_PREVIOUS:
+                elif action == UP:
                     self._skip_track(forward=False)
-                elif action == TRACK_NEXT:
+                elif action == DOWN:
                     self._skip_track(forward=True)
 
     def _skip_track(self, *, forward: bool):
