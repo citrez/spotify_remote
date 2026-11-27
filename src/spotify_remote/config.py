@@ -18,10 +18,9 @@ DISPLAY_HEIGHT = 264
 BTN_NEXT = 27  # K1
 BTN_SELECT = 22  # K2
 
-# KY-040-style rotary encoder (CLK, DT, SW)
-ENCODER_CLK = 16
-ENCODER_DT = 20
-ENCODER_SW = 21
+# External playback buttons
+BTN_TRACK_PREVIOUS = 16
+BTN_TRACK_NEXT = 20
 
 # Display mock mode: set to True when developing off the Pi
 MOCK_DISPLAY = os.getenv("MOCK_DISPLAY", "false").lower() == "true"
